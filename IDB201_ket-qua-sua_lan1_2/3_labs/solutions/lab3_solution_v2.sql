@@ -1,4 +1,17 @@
-/* IDB201 Lab 3 - sample solution v2.0 (lecturer copy). Database: University. */
+/* IDB201 Lab 3 - sample solution v2.0 (lecturer copy). Database: University.
+   Checked on 2026-12-10 on SQL Server 2022 (16.0.4335.5, Developer, Docker)
+   against a freshly created University database; full run about 48 s.
+   Results (details in IDB201_Lab3_Solution_v2.docx):
+   - 1.1 grade_points: 3.3 / NULL / NULL; GPA S0001 3.785714, S0003 1.350000
+   - 1.2 transcript('S0001'): 6 rows, 2 with NULL grade
+   - 1.3 success, then 50001-50004 raised; 50005 SKIPPED (largest section has
+     7 registrations, smallest classroom holds 25)
+   - 2.1 tot_cred S0001 32 -> 35, S0013 40 -> 43, restored after rollback
+   - 2.2 four audit rows: I3001, I3002 (Physics +5%), I9000 NULL -> 50000,
+     I9000 50000 -> NULL
+   - Level 3, run 2 (ms): 1,000: cursor 264.9 / set 8.2 (32.5x);
+     10,000: 2,087.5 / 28.5 (73.2x); 100,000: 19,621.4 / 244.3 (80.3x);
+     mismatch_count 0 at every size. Absolute times vary by machine. */
 use University;
 go
 -- Part 1.1 scalar function
