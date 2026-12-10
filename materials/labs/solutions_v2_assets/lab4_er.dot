@@ -1,0 +1,39 @@
+graph clinic {
+  graph [rankdir=TB, splines=true, nodesep=0.45, ranksep=0.7, fontname="Helvetica", pad=0.2];
+  node  [fontname="Helvetica", fontsize=10];
+  edge  [fontname="Helvetica", fontsize=9, color="#333333"];
+  node [shape=plain];
+  department [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3"><TR><TD BGCOLOR="#dbe8f7"><B>department</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><U>dept_code</U><BR/>name<BR/>floor</TD></TR></TABLE>>];
+  doctor [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3"><TR><TD BGCOLOR="#dbe8f7"><B>doctor</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><U>doctor_id</U><BR/>first_name<BR/>last_name<BR/>phone<BR/>{ specialty }</TD></TR></TABLE>>];
+  patient [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3"><TR><TD BGCOLOR="#dbe8f7"><B>patient</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><U>patient_id</U><BR/>first_name<BR/>last_name<BR/>date_of_birth<BR/>address<BR/>   street<BR/>   city<BR/>{ phone }<BR/>age ( )</TD></TR></TABLE>>];
+  ward [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3"><TR><TD BGCOLOR="#dbe8f7"><B>ward</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><U>ward_no</U><BR/>name</TD></TR></TABLE>>];
+  bed [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="2" CELLPADDING="0"><TR><TD><TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3"><TR><TD BGCOLOR="#dbe8f7"><B>bed</B></TD></TR><TR><TD ALIGN="LEFT">bed_no*</TD></TR></TABLE></TD></TR></TABLE>>];
+  drug [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="3"><TR><TD BGCOLOR="#dbe8f7"><B>drug</B></TD></TR><TR><TD ALIGN="LEFT" BALIGN="LEFT"><U>drug_code</U><BR/>name<BR/>unit_price</TD></TR></TABLE>>];
+  node [shape=diamond, style=filled, fillcolor="#fdf2e6", height=0.6, width=1.1, fixedsize=false];
+  works_in; heads; ward_of; occupies; prescribes;
+  bed_ward [label="bed_ward", peripheries=2];
+  node [shape=box, style="filled", fillcolor="white", fontsize=9, height=0.3];
+  a_admitted [label="admitted"];
+  a_presc [label="presc_date\ndosage"];
+  // works_in: many-to-one, total on doctor
+  doctor -- works_in [color="#333333:invis:#333333"];
+  works_in -- department [dir=forward, arrowhead=normal];
+  // heads: one-to-one, partial on both sides
+  department -- heads [dir=back, arrowtail=normal];
+  heads -- doctor [dir=forward, arrowhead=normal];
+  // ward_of: many-to-one, total on ward
+  ward -- ward_of [color="#333333:invis:#333333"];
+  ward_of -- department [dir=forward, arrowhead=normal];
+  // identifying relationship of the weak entity set bed (total on bed)
+  bed -- bed_ward [color="#333333:invis:#333333"];
+  bed_ward -- ward [dir=forward, arrowhead=normal];
+  // occupies: one-to-one, partial on both sides, attribute admitted
+  patient -- occupies [dir=back, arrowtail=normal];
+  occupies -- bed [dir=forward, arrowhead=normal];
+  occupies -- a_admitted [style=dashed];
+  {rank=same; patient; drug;}
+  {rank=same; department; bed;}
+  // prescribes: ternary, many-to-many-to-many, attributes presc_date, dosage
+  doctor -- prescribes; patient -- prescribes; drug -- prescribes;
+  prescribes -- a_presc [style=dashed];
+}
