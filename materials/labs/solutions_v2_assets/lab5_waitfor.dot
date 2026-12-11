@@ -1,0 +1,8 @@
+digraph waitfor {
+  graph [rankdir=LR, fontname="Helvetica", pad=0.15, nodesep=0.6, ranksep=1.6];
+  node  [shape=circle, fontname="Helvetica", fontsize=14, width=0.6, style=filled, fillcolor="#dbe8f7", color="#1f4e79"];
+  edge  [fontname="Helvetica", fontsize=10, color="#333333"];
+  A; B;
+  A -> B [label="A waits for B's X lock\non account 2"];
+  B -> A [label="B waits for A's X lock\non account 1"];
+}

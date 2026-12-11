@@ -1,0 +1,11 @@
+digraph precedence {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=11, pad=0.15, nodesep=0.5, ranksep=1.3];
+  node  [shape=circle, fontname="Helvetica", fontsize=13, width=0.5, style=filled, fillcolor="#dbe8f7", color="#1f4e79"];
+  edge  [fontname="Helvetica", fontsize=9, color="#333333"];
+  subgraph cluster_22c { label="2.2(c) (repeatable read)\nr_A(P) i_B(x11) c_B r_A(P) c_A\ncycle with the predicate: phantom"; color="#bbbbbb"; A3 [label="A"]; B3 [label="B"];
+    A3 -> B3 [label="r_A(P) < i_B(x11)\n(predicate)", style=dashed]; B3 -> A3 [label="i_B(x11) < r_A(P)"]; }
+  subgraph cluster_22a { label="2.2(a) (read committed)\nr_A(x3) w_B(x3) c_B r_A(x3) c_A\ncycle: not conflict serializable"; color="#bbbbbb"; A2 [label="A"]; B2 [label="B"];
+    A2 -> B2 [label="r_A(x3) < w_B(x3)"]; B2 -> A2 [label="w_B(x3) < r_A(x3)"]; }
+  subgraph cluster_21 { label="2.1 (read uncommitted)\nw_A(x1) r_B(x1) c_B a_A\nacyclic, but a dirty read"; color="#bbbbbb"; A1 [label="A"]; B1 [label="B"];
+    A1 -> B1 [label="w_A(x1) < r_B(x1)"]; }
+}

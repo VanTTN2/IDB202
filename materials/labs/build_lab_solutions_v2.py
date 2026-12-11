@@ -411,22 +411,43 @@ def lab5():
         "to compile (error 308) because the index did not exist when the batch was compiled, so none of "
         "Part 1 ran. v2 puts go after each create index.",
         "sp_spaceused and the index height for 1.1, the number of rows for each k, and the plot for 1.3.",
-        "Part 2: a reset before 2.2(b) (after 2.2(a) the balance is 801, not 800) and the victim behavior of 2.3.",
-        "The model mini-report for 2.4 with the three schedules and their precedence graphs.",
+        "A model Part 1 report for 1.3–1.4 with the four headings required by the Deliverables.",
+        "Part 2: a reset before 2.2(b) (after 2.2(a) the balance is 801, not 800), the victim behavior and "
+        "the drawn wait-for graph of 2.3.",
+        "The model report for 2.4 with the three schedules and their drawn precedence graphs.",
     ])
 
-    x.h1("1. Part 1 — indexes and execution plans")
-    x.h2("1.1–1.2 Scan and seek (1.5 points)")
+    x.h1("1. Part 1, Level 1 — scan and seek (1.5 points)")
     x.table(["Query", "Plan", "Logical reads"], [
         ["1.1 name = 'Student 123456', no index", "Clustered Index Scan", "6,085"],
         ["1.2 same, index on name", "Index Seek + Key Lookup (Nested Loops)", "6"],
     ], widths=[2.8, 2.7, 1.2])
-    x.p("sp_spaceused reports 48,488 KB of data, i.e. 6,061 pages of 8 KB; the clustered index has 6,061 "
-        "leaf pages, 22 pages at level 1 and a root, so its height is 3. The scan reads every leaf page "
-        "plus a few index and allocation pages: 6,085 logical reads, the b_r of the linear scan A1 in "
-        "DSC §15.3. With the index, the cost is the height of the name index (3) plus one lookup down "
-        "the clustered index (3): 6 reads, the h_i + 1 pattern of an index equality selection (A2/A4).")
-    x.h2("1.3 Investigate: selectivity (1.5 points)")
+    x.p("1.1 (0.75). sp_spaceused reports 48,488 KB of data, i.e. 6,061 pages of 8 KB; the clustered index "
+        "has 6,061 leaf pages, 22 pages at level 1 and a root, so its height is 3. The scan reads every leaf "
+        "page plus a few index and allocation pages: 6,085 logical reads, the b_r of the linear scan A1 in "
+        "DSC §15.3.")
+    x.p("1.2 (0.75). With the index, the cost is the height of the name index (3) plus one lookup down the "
+        "clustered index (3): 6 reads, the h_i + 1 pattern of an index equality selection (A2/A4 in "
+        "DSC §15.3).")
+
+    x.h1("2. Part 1, Level 3 — model report for 1.3–1.4 (2.5 points)")
+    x.p("This is the Part 1 report required by the Deliverables (submitted at the end of session 48).")
+    x.h2("Hypothesis")
+    x.p("1.3: there is a selectivity above which the optimizer no longer uses the index on tot_cred. An "
+        "index plan costs about one random lookup per matching row (the height of the clustered index, 3 "
+        "pages), whereas the clustered index scan costs a constant number of pages (about 6,085), so the "
+        "break-even point should be near 6,085 / 3 ≈ 2,000 rows, about 1% of the table.")
+    x.p("1.4: indexed nested-loop join should be by far the most expensive variant for the whole table, "
+        "because it performs one index lookup into takes_big for each of the 200,000 students; hash join "
+        "and merge join should read each table about once. For a small range of s.ID, a join that reads only "
+        "two short sorted ranges should be cheapest.")
+    x.h2("Method")
+    x.p("With set statistics io on and the actual execution plan enabled, run the selection for k = 0, 2, "
+        "5, 10 and 40 and record the number of rows, the plan and the logical reads of student_big; then "
+        "force the index for k = 40. Run the join with the optimizer's choice and with option (loop join), "
+        "(merge join) and (hash join), and with s.ID between 1 and 50; record the join operator and the "
+        "logical reads of both tables. Logical reads stand for the block transfers of the DSC cost model.")
+    x.h2("Evidence")
     x.table(["k", "Rows", "Optimizer's plan", "Logical reads"], [
         ["0", "1,242", "Index Seek + Key Lookup", "3,817"],
         ["2", "3,726", "Clustered Index Scan", "6,085"],
@@ -436,32 +457,31 @@ def lab5():
         ["40, index forced", "50,931", "Index Seek + Key Lookup", "156,076"],
     ], widths=[1.3, 1.0, 2.7, 1.5])
     x.image("lab5_selectivity.png", 6.2)
-    x.p("Hypothesis: there is a selectivity above which the optimizer prefers the scan. The index plan "
-        "costs about 3.07 reads per matching row (3,817 / 1,242 and 156,076 / 50,931 give the same ratio): "
-        "one random lookup of height 3 per row. The scan costs a constant 6,085 reads. The two costs are "
-        "equal at about 6,085 / 3.07 ≈ 2,000 rows, i.e. 1% of the table, and the optimizer switches "
-        "between k = 0 (1,242 rows) and k = 2 (3,726 rows), as predicted. Forcing the index at k = 40 costs "
-        "26 times the scan. This is DSC's observation that a secondary index on a non-key attribute can be "
-        "more expensive than a linear scan, because every matching record may need its own block access "
-        "(A4 versus A1, DSC §15.3).")
-    x.h2("1.4 Investigate: join algorithms (1 point)")
-    x.table(["Variant", "Join operator", "student_big", "takes_big"], [
+    x.table(["Join variant", "Join operator", "student_big", "takes_big"], [
         ["optimizer's choice", "Hash Match (parallel)", "6,390", "7,285"],
         ["option (loop join)", "Nested Loops, seek into takes_big", "6,390", "645,401"],
         ["option (merge join)", "Merge Join, no sort", "6,085", "7,095"],
         ["option (hash join)", "Hash Match (parallel)", "6,390", "7,285"],
         ["s.ID between 1 and 50", "Merge Join of two Clustered Index Seeks", "5", "5"],
     ], widths=[1.6, 2.7, 1.2, 1.2])
-    x.p("Hash join reads each input once (b_r + b_s; the build input fits in memory, so no partitioning "
+    x.h2("Conclusion")
+    x.p("1.3. The hypothesis is confirmed. The index plan costs about 3.07 reads per matching row "
+        "(3,817 / 1,242 and 156,076 / 50,931 give the same ratio): one random lookup of height 3 per row. "
+        "The scan costs a constant 6,085 reads. The two costs are equal at about 6,085 / 3.07 ≈ 2,000 rows, "
+        "and the optimizer switches between k = 0 (1,242 rows) and k = 2 (3,726 rows), as predicted. Forcing "
+        "the index at k = 40 costs 26 times the scan. This is DSC's observation that a secondary index on a "
+        "non-key attribute can be more expensive than a linear scan, because every matching record may need "
+        "its own block access, while the scan reads the blocks sequentially (A4 versus A1, DSC §15.3).")
+    x.p("1.4. Hash join reads each input once (b_r + b_s; the build input fits in memory, so no partitioning "
         "passes are needed). Indexed nested-loop join costs one index lookup into takes_big per student: "
         "200,000 seeks of about 3 pages, n_r × c in DSC §15.5. Merge join also reads each table once "
         "because both clustered indexes are already sorted on ID, so no sort is needed; it even reads "
-        "slightly fewer pages than the parallel hash plan, so the optimizer's preference for hash comes "
-        "from its CPU and parallelism estimates, not from I/O alone. With s.ID between 1 and 50 the predicate also "
+        "slightly fewer pages than the parallel hash plan, so the optimizer's preference for hash comes from "
+        "its CPU and parallelism estimates, not from I/O alone. With s.ID between 1 and 50 the predicate also "
         "applies to t.ID through the join condition, both inputs become short ranges of the clustered "
         "indexes, already in ID order, and a merge join of two seeks reads only 5 + 5 pages.")
 
-    x.h1("2. Part 2 — concurrency")
+    x.h1("3. Part 2, Levels 1–2 — concurrency")
     x.h2("2.1 Dirty read (1 point)")
     x.table(["Isolation level of B", "What B sees", "Did B wait?"], [
         ["read uncommitted", "400 (A's uncommitted update)", "no"],
@@ -483,11 +503,13 @@ def lab5():
         "resources with another process and has been chosen as the deadlock victim. Rerun the transaction.’ "
         "In the test run the victim was A (SQL Server chooses the cheaper transaction to roll back; either "
         "can be chosen). The victim's transaction is rolled back and its lock released, so the other "
-        "update completes; that session is then rolled back too, to keep the balances. Wait-for graph at "
-        "step 4: A → B (A waits for B's lock on account 2) and B → A (B waits for A's lock on "
-        "account 1), a cycle.")
+        "update completes; that session is then rolled back too, to keep the balances.")
+    x.p("Wait-for graph at the moment of the deadlock (step 4): an edge A → B because A waits for B's "
+        "exclusive lock on account 2, and an edge B → A because B waits for A's exclusive lock on account 1. "
+        "The cycle is the deadlock (DSC §18.2).")
+    x.image("lab5_waitfor.png", 4.6)
 
-    x.h1("3. Investigate 2.4 — model mini-report (2.5 points)")
+    x.h1("4. Part 2, Level 3 — model report for 2.4 (2.5 points)")
     x.h2("Hypothesis")
     x.p("Each isolation level prevents exactly the anomalies listed for it in DSC §17.8: read "
         "uncommitted allows dirty reads; read committed prevents them but allows non-repeatable reads; "
@@ -504,6 +526,10 @@ def lab5():
         ["2.2(c), repeatable read", "r_A(P) i_B(x11) c_B r_A(P) c_A", "A → B, B → A (predicate)",
          "no (cycle); tuple-level analysis sees only B → A"],
     ], widths=[1.3, 1.9, 1.3, 2.2])
+    x.image("lab5_precedence.png", 4.2)
+    x.p("Precedence graphs of the three observed schedules. An edge Ti → Tj is drawn for each pair of "
+        "conflicting operations in which Ti's operation comes first (DSC §17.6); the dashed edge of 2.2(c) "
+        "is the conflict between A's predicate read and B's insert.")
     x.p("Observed results: 400 at read uncommitted and 500 at read committed (2.1); 800/801 at read "
         "committed and 800/800 at repeatable read (2.2a–b); 4/5 at repeatable read and 4/4 at "
         "serializable (2.2c–d).")

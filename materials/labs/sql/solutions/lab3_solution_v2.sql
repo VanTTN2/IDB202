@@ -1,20 +1,21 @@
 /* IDB201 Lab 3 - sample solution v2.0 (lecturer copy). Database: University.
-   Checked on 2026-12-10 on SQL Server 2022 (16.0.4335.5, Developer, Docker)
-   against a freshly created University database; full run about 48 s.
+   Checked on 2026-12-11 on SQL Server 2022 (16.0.4335.5, Developer, Docker)
+   against a freshly created University database.
    Results (details in IDB201_Lab3_Solution_v2.docx):
    - 1.1 grade_points: 3.3 / NULL / NULL; GPA S0001 3.785714, S0003 1.350000
-   - 1.2 transcript('S0001'): 6 rows, 2 with NULL grade
+   - 1.2 transcript('S0001'): 6 rows, 2 with NULL grade, in chronological order
    - 1.3 success, then 50001-50004 raised; 50005 SKIPPED (largest section has
      7 registrations, smallest classroom holds 25)
    - 2.1 tot_cred S0001 32 -> 35, S0013 40 -> 43, restored after rollback
    - 2.2 four audit rows: I3001, I3002 (Physics +5%), I9000 NULL -> 50000,
      I9000 50000 -> NULL
-   - Level 3, run 2 (ms): 1,000: cursor 264.9 / set 8.2 (32.5x);
-     10,000: 2,087.5 / 28.5 (73.2x); 100,000: 19,621.4 / 244.3 (80.3x);
+   - Level 3 (lab3_scale.sql rerun for each size, then exec dbo.lab3_measure),
+     run 2 (ms): 1,000: cursor 228.1 / set 4.1 (56.0x);
+     10,000: 1,820.2 / 24.6 (73.9x); 100,000: 17,549.9 / 248.4 (70.7x);
      mismatch_count 0 at every size. Absolute times vary by machine. */
 use University;
 go
--- Part 1.1 scalar function
+-- Task 1.1 scalar function and GPA
 create or alter function dbo.grade_points (@grade varchar(2))
 returns numeric(3,1)
 as
@@ -28,7 +29,7 @@ go
 select dbo.grade_points('B+') as valid_grade, dbo.grade_points(null) as null_grade,
        dbo.grade_points('X') as unknown_grade;
 go
--- Part 1.2 table-valued function
+-- Task 1.2 inline table-valued function
 create or alter function dbo.transcript (@ID varchar(5))
 returns table
 as
@@ -39,13 +40,15 @@ return (
     where  t.ID = @ID
 );
 go
-select * from dbo.transcript('S0001') order by year, semester;
+select * from dbo.transcript('S0001')
+order by year, case semester when 'Winter' then 1 when 'Spring' then 2
+                            when 'Summer' then 3 when 'Fall' then 4 end;   -- chronological
 select ID, sum(dbo.grade_points(grade) * c.credits) / sum(c.credits) as gpa
 from   takes t join course c on c.course_id = t.course_id
 where  dbo.grade_points(grade) is not null
 group by ID having ID in ('S0001', 'S0003');
 go
--- Part 1.3 stored procedure
+-- Task 1.3 stored procedure
 create or alter procedure dbo.register_student
     @ID varchar(5), @course_id varchar(8), @sec_id varchar(8),
     @semester varchar(6), @year numeric(4,0)
@@ -83,7 +86,7 @@ begin
     end catch
 end;
 go
--- Test harness: run on the original sample database, without an outer transaction.
+-- Task 1.3 tests: run on the original sample database, without an outer transaction.
 -- Expected errors are caught and checked so the script can continue.
 if exists (select 1 from takes where ID='S0003' and course_id='CS-201'
            and sec_id='1' and semester='Spring' and year=2026)
@@ -159,7 +162,7 @@ begin
     end catch;
 end;
 go
--- Part 2.1 trigger maintaining tot_cred
+-- Task 2.1 trigger maintaining tot_cred
 create or alter trigger dbo.credits_earned on takes
 after update
 as
@@ -185,7 +188,7 @@ select ID, tot_cred from student where ID in ('S0001', 'S0013'); -- expected +3 
 rollback transaction;
 select ID, tot_cred from student where ID in ('S0001', 'S0013'); -- restored
 go
--- Part 2.2 audit trigger
+-- Task 2.2 audit trigger
 drop table if exists salary_audit;
 create table salary_audit (
     audit_id   int identity primary key,
@@ -219,69 +222,92 @@ update instructor set salary=null where ID='I9000'; -- no change
 select * from salary_audit order by audit_id;
 rollback transaction;
 go
--- Level 3: Investigate. Embedded generator follows lab3_scale.sql unchanged
--- in logic, so all three sizes can be tested in one script.
--- Run in autocommit mode on a dedicated test database.
-set nocount on;
-set implicit_transactions off;
-if @@trancount <> 0 throw 51001, 'Run benchmark without an open transaction.', 1;
-drop table if exists #measurements;
-create table #measurements (students int, run_no int, cursor_ms decimal(19,3),
-    set_based_ms decimal(19,3), mismatch_count int);
-declare @n int=1000, @run int, @id int, @c int, @t0 datetime2, @t1 datetime2,
-        @cursor_ms decimal(19,3), @set_ms decimal(19,3), @mismatch int;
-while @n <= 100000
+/* ============================================= Level 3 - Investigate
+   Task: recompute tot_cred of every student as the sum of credits of the
+   courses passed. As the lab asks, the test data come from lab3_scale.sql:
+
+     1. open lab3_scale.sql, set @n = 1000 and run it;
+     2. run  exec dbo.lab3_measure;     (two runs of both solutions at this size)
+     3. repeat steps 1-2 with @n = 10000 and @n = 100000;
+     4. run the report query at the end of this section.
+
+   dbo.lab3_measure times the cursor solution and the set-based solution on the
+   current stu_x and takes_x, twice, checks that both give the same tot_cred
+   values, and appends the times to the table lab3_measurements.
+   Run it in autocommit mode (no open transaction), on a lab database.     */
+-- kept across runs of this script; drop it by hand to start a new series
+if object_id('dbo.lab3_measurements') is null
+create table lab3_measurements (
+    students       int            not null,
+    run_no         int            not null,
+    cursor_ms      decimal(19,3)  not null,
+    set_based_ms   decimal(19,3)  not null,
+    mismatch_count int            not null,
+    measured_at    datetime2      not null default sysdatetime()
+);
+go
+create or alter procedure dbo.lab3_measure @runs int = 2
+as
 begin
-    drop table if exists takes_x;
-    drop table if exists stu_x;
-    create table stu_x (ID int primary key, tot_cred int not null default 0);
-    create table takes_x (ID int not null references stu_x(ID), seq int not null,
-        credits int not null, grade varchar(2) null, primary key(ID,seq));
-    ;with digits as (select d from (values (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) v(d)),
-    nums as (select top (@n) row_number() over(order by (select null)) as k
-             from digits a,digits b,digits c,digits d,digits e,digits f)
-    insert into stu_x(ID) select k from nums;
-    insert into takes_x(ID,seq,credits,grade)
-    select s.ID,q.seq,2+(s.ID+q.seq)%3,
-        case (s.ID*7+q.seq)%10 when 0 then 'F' when 1 then null else 'B' end
-    from stu_x s cross join (values (1),(2),(3),(4),(5),(6),(7),(8),(9),(10)) q(seq);
-    set @run=1;
-    while @run<=2
+    set nocount on;
+    if @@trancount <> 0 throw 51001, 'Run the measurement without an open transaction.', 1;
+    if object_id('dbo.stu_x') is null or object_id('dbo.takes_x') is null
+        throw 51003, 'Run lab3_scale.sql first.', 1;
+    declare @n int = (select count(*) from stu_x), @run int = 1, @id int, @c int,
+            @t0 datetime2, @t1 datetime2, @cursor_ms decimal(19,3),
+            @set_ms decimal(19,3), @mismatch int;
+    while @run <= @runs
     begin
-        update stu_x set tot_cred=0;
-        set @t0=sysdatetime();
+        -- cursor solution: one aggregate query and one update per student
+        update stu_x set tot_cred = 0;
+        set @t0 = sysdatetime();
         declare cur cursor local fast_forward for select ID from stu_x;
         open cur;
         fetch next from cur into @id;
-        while @@fetch_status=0
+        while @@fetch_status = 0
         begin
-            select @c=coalesce(sum(credits),0) from takes_x
-            where ID=@id and grade is not null and grade<>'F';
-            update stu_x set tot_cred=@c where ID=@id;
+            select @c = coalesce(sum(credits), 0) from takes_x
+            where  ID = @id and grade is not null and grade <> 'F';
+            update stu_x set tot_cred = @c where ID = @id;
             fetch next from cur into @id;
         end;
         close cur; deallocate cur;
-        set @t1=sysdatetime();
-        set @cursor_ms=datediff_big(microsecond,@t0,@t1)/1000.0;
+        set @t1 = sysdatetime();
+        set @cursor_ms = datediff_big(microsecond, @t0, @t1) / 1000.0;
         drop table if exists #cursor_result;
-        select ID,tot_cred into #cursor_result from stu_x;
-        update stu_x set tot_cred=0;
-        set @t0=sysdatetime();
-        update s set tot_cred=coalesce(x.c,0)
-        from stu_x s left join (select ID,sum(credits) as c from takes_x
-            where grade is not null and grade<>'F' group by ID) x on x.ID=s.ID;
-        set @t1=sysdatetime();
-        set @set_ms=datediff_big(microsecond,@t0,@t1)/1000.0;
-        select @mismatch=count(*) from stu_x s full join #cursor_result c on s.ID=c.ID
-        where s.ID is null or c.ID is null or s.tot_cred<>c.tot_cred;
-        insert into #measurements values (@n,@run,@cursor_ms,@set_ms,@mismatch);
-        if @mismatch<>0 throw 51002, 'Cursor and set-based results differ.', 1;
-        set @run+=1;
+        select ID, tot_cred into #cursor_result from stu_x;
+
+        -- set-based solution: one update statement
+        update stu_x set tot_cred = 0;
+        set @t0 = sysdatetime();
+        update s set tot_cred = coalesce(x.c, 0)
+        from   stu_x s
+        left join (select ID, sum(credits) as c from takes_x
+                   where grade is not null and grade <> 'F'
+                   group by ID) x on x.ID = s.ID;
+        set @t1 = sysdatetime();
+        set @set_ms = datediff_big(microsecond, @t0, @t1) / 1000.0;
+
+        -- equality check of the two results
+        select @mismatch = count(*)
+        from   stu_x s full join #cursor_result c on s.ID = c.ID
+        where  s.ID is null or c.ID is null or s.tot_cred <> c.tot_cred;
+        insert into lab3_measurements (students, run_no, cursor_ms, set_based_ms, mismatch_count)
+        values (@n, @run, @cursor_ms, @set_ms, @mismatch);
+        if @mismatch <> 0 throw 51002, 'Cursor and set-based results differ.', 1;
+        set @run += 1;
     end;
-    set @n*=10;
 end;
-select * from #measurements order by students,run_no;
-select students,cursor_ms,set_based_ms,mismatch_count,
-       cast(cursor_ms/nullif(set_based_ms,0) as decimal(19,2)) as speedup
-from #measurements where run_no=2 order by students;
+go
+-- The measurements are taken by steps 1-3 above, not by this script, so the
+-- script runs from top to bottom without errors on a fresh database.
+if not exists (select * from lab3_measurements)
+    print 'Level 3: run lab3_scale.sql with @n = 1000, 10000 and 100000, and exec dbo.lab3_measure after each run.';
+go
+-- Report: all runs, then the second run of each size with the speedup.
+select students, run_no, cursor_ms, set_based_ms, mismatch_count
+from   lab3_measurements order by students, run_no;
+select students, cursor_ms, set_based_ms, mismatch_count,
+       cast(cursor_ms / nullif(set_based_ms, 0) as decimal(19,2)) as speedup
+from   lab3_measurements where run_no = 2 order by students;
 go
